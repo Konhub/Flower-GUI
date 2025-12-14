@@ -1,4 +1,4 @@
-"""Simple Tkinter GUI that sprouts animated flowers on a canvas."""
+"""Simple Tkinter GUI that draws a bouquet of flowers on a black canvas."""
 
 from __future__ import annotations
 
@@ -9,137 +9,257 @@ import tkinter as tk
 
 WIDTH = 800
 HEIGHT = 600
-GROUND_HEIGHT = 60
-TICK_MS = 50
-MAX_FLOWERS = 18
+
+def _clamp_int(value: float, lo: int, hi: int) -> int:
+	return max(lo, min(int(value), hi))
 
 
-class Flower:
-	"""Represents one animated flower sprouting from the ground."""
-
-	def __init__(self, canvas: tk.Canvas, ground_y: int) -> None:
-		self.canvas = canvas
-		self.base_y = ground_y
-		self.x = random.randint(60, WIDTH - 60)
-		self.max_height = random.randint(90, 160)
-		self.growth_rate = random.randint(3, 6)
-		self.current_height = 0
-		self.stem_id = canvas.create_line(
-			self.x,
-			self.base_y,
-			self.x,
-			self.base_y,
-			fill="#2f9e44",
-			width=3,
-			smooth=True,
-		)
-		self.petals: list[int] = []
-		self.center_id: int | None = None
-		self.wiggle_phase = random.random() * math.pi * 2
-
-	def step(self) -> None:
-		"""Advance growth; once fully grown, draw petals and sway gently."""
-		if self.current_height < self.max_height:
-			self.current_height = min(self.current_height + self.growth_rate, self.max_height)
-			sway = math.sin(self.wiggle_phase) * 4
-			self.canvas.coords(
-				self.stem_id,
-				self.x,
-				self.base_y,
-				self.x + sway,
-				self.base_y - self.current_height,
-			)
-			self.wiggle_phase += 0.1
-			return
-
-		if not self.petals:
-			self._bloom()
-			return
-
-		# Gentle idle sway for the bloom.
-		self.wiggle_phase += 0.08
-		offset = math.sin(self.wiggle_phase) * 2
-		self.canvas.move(self.stem_id, offset / 3, 0)
-		for petal_id in self.petals:
-			self.canvas.move(petal_id, offset, 0)
-		if self.center_id is not None:
-			self.canvas.move(self.center_id, offset, 0)
-
-	def _bloom(self) -> None:
-		stem_coords = self.canvas.coords(self.stem_id)
-		if len(stem_coords) < 4:
-			return
-		_, _, tip_x, tip_y = stem_coords
-		petal_colors = ["#ff6b6b", "#f06595", "#845ef7", "#4dabf7"]
-		radius = 12
-		for i in range(6):
-			angle = (math.pi * 2 / 6) * i
-			dx = math.cos(angle) * radius * 1.8
-			dy = math.sin(angle) * radius * 1.8
-			petal = self.canvas.create_oval(
-				tip_x + dx - radius,
-				tip_y + dy - radius,
-				tip_x + dx + radius,
-				tip_y + dy + radius,
-				fill=random.choice(petal_colors),
-				outline="",
-			)
-			self.petals.append(petal)
-		self.center_id = self.canvas.create_oval(
-			tip_x - radius,
-			tip_y - radius,
-			tip_x + radius,
-			tip_y + radius,
-			fill="#ffd43b",
-			outline="",
-		)
+def draw_background(canvas: tk.Canvas) -> None:
+	canvas.delete("all")
+	canvas.create_rectangle(0, 0, WIDTH, HEIGHT, fill="black", outline="")
 
 
-def draw_ground(canvas: tk.Canvas) -> int:
-	ground_y = HEIGHT - GROUND_HEIGHT
-	canvas.create_rectangle(
-		0,
-		ground_y,
-		WIDTH,
-		HEIGHT,
-		fill="#228be6",
+def draw_tulip(
+	canvas: tk.Canvas,
+	x: float,
+	base_y: float,
+	*,
+	scale: float = 1.0,
+	petal_main: str = "#ffd43b",
+	petal_shade: str = "#f08c00",
+	stem_color: str = "#2f9e44",
+	leaf_color: str = "#2b8a3e",
+	outline: str = "black",
+) -> None:
+	"""Draw a tulip with bold outlines, similar to the screenshot style."""
+	stroke = _clamp_int(3 * scale, 1, 6)
+	stem_width = _clamp_int(6 * scale, 2, 10)
+	stem_h = 180 * scale
+	tip_y = base_y - stem_h
+
+	# Stem
+	canvas.create_line(x, base_y, x, tip_y + 20 * scale, fill=stem_color, width=stem_width, smooth=True)
+
+	# Leaves (two long, curved blades)
+	leaf_h = 150 * scale
+	leaf_w = 44 * scale
+	canvas.create_polygon(
+		x - 12 * scale,
+		base_y,
+		x - leaf_w,
+		base_y - leaf_h * 0.55,
+		x - 18 * scale,
+		base_y - leaf_h,
+		x + 8 * scale,
+		base_y - leaf_h * 0.55,
+		fill=leaf_color,
+		outline=outline,
+		width=stroke,
+		smooth=True,
+	)
+	canvas.create_polygon(
+		x + 12 * scale,
+		base_y,
+		x + leaf_w,
+		base_y - leaf_h * 0.5,
+		x + 22 * scale,
+		base_y - leaf_h,
+		x - 2 * scale,
+		base_y - leaf_h * 0.45,
+		fill=leaf_color,
+		outline=outline,
+		width=stroke,
+		smooth=True,
+	)
+
+	# Flower head (3 petals)
+	petal_w = 60 * scale
+	petal_h = 86 * scale
+	# Left petal
+	canvas.create_oval(
+		x - petal_w * 1.1,
+		tip_y - petal_h * 0.25,
+		x - petal_w * 0.1,
+		tip_y + petal_h * 0.8,
+		fill=petal_main,
+		outline=outline,
+		width=stroke,
+	)
+	canvas.create_oval(
+		x - petal_w * 0.7,
+		tip_y + petal_h * 0.05,
+		x - petal_w * 0.25,
+		tip_y + petal_h * 0.72,
+		fill=petal_shade,
 		outline="",
 	)
-	canvas.create_rectangle(
-		0,
-		ground_y,
-		WIDTH,
-		HEIGHT,
-		fill="#2b8a3e",
-		outline="",
-		stipple="gray50",
+	# Center petal
+	canvas.create_oval(
+		x - petal_w * 0.55,
+		tip_y - petal_h * 0.45,
+		x + petal_w * 0.55,
+		tip_y + petal_h * 0.75,
+		fill=petal_main,
+		outline=outline,
+		width=stroke,
 	)
-	return ground_y
+	canvas.create_oval(
+		x - petal_w * 0.18,
+		tip_y + petal_h * 0.02,
+		x + petal_w * 0.18,
+		tip_y + petal_h * 0.68,
+		fill=petal_shade,
+		outline="",
+	)
+	# Right petal
+	canvas.create_oval(
+		x + petal_w * 0.1,
+		tip_y - petal_h * 0.25,
+		x + petal_w * 1.1,
+		tip_y + petal_h * 0.8,
+		fill=petal_main,
+		outline=outline,
+		width=stroke,
+	)
+	canvas.create_oval(
+		x + petal_w * 0.25,
+		tip_y + petal_h * 0.05,
+		x + petal_w * 0.7,
+		tip_y + petal_h * 0.72,
+		fill=petal_shade,
+		outline="",
+	)
+
+
+def draw_daisy(
+	canvas: tk.Canvas,
+	x: float,
+	base_y: float,
+	*,
+	scale: float = 1.0,
+	petal_color: str = "#f8f9fa",
+	center_color: str = "#ffd43b",
+	stem_color: str = "#2f9e44",
+	outline: str = "black",
+) -> None:
+	stroke = _clamp_int(2 * scale, 1, 5)
+	stem_width = _clamp_int(4 * scale, 2, 8)
+	stem_h = 160 * scale
+	tip_y = base_y - stem_h
+	canvas.create_line(x, base_y, x, tip_y + 10 * scale, fill=stem_color, width=stem_width, smooth=True)
+	# Petals
+	petal_w = 16 * scale
+	petal_h = 44 * scale
+	for i in range(12):
+		angle = (i / 12) * 2 * 3.141592653589793
+		dx = (math.cos(angle) * 26) * scale
+		dy = (math.sin(angle) * 26) * scale
+		canvas.create_oval(
+			x + dx - petal_w,
+			tip_y + dy - petal_h,
+			x + dx + petal_w,
+			tip_y + dy + petal_h,
+			fill=petal_color,
+			outline=outline,
+			width=stroke,
+		)
+	# Center
+	center_r = 18 * scale
+	canvas.create_oval(
+		x - center_r,
+		tip_y - center_r,
+		x + center_r,
+		tip_y + center_r,
+		fill=center_color,
+		outline=outline,
+		width=stroke,
+	)
+
+
+def draw_rose(
+	canvas: tk.Canvas,
+	x: float,
+	base_y: float,
+	*,
+	scale: float = 1.0,
+	petal_color: str = "#ff6b6b",
+	petal_shadow: str = "#f03e3e",
+	stem_color: str = "#2f9e44",
+	outline: str = "black",
+) -> None:
+	stroke = _clamp_int(2 * scale, 1, 5)
+	stem_width = _clamp_int(4 * scale, 2, 8)
+	stem_h = 150 * scale
+	tip_y = base_y - stem_h
+	canvas.create_line(x, base_y, x, tip_y + 10 * scale, fill=stem_color, width=stem_width, smooth=True)
+	# Simple layered petals (cartoon-style)
+	r = 34 * scale
+	canvas.create_oval(x - r, tip_y - r, x + r, tip_y + r, fill=petal_color, outline=outline, width=stroke)
+	canvas.create_oval(
+		x - r * 0.75,
+		tip_y - r * 0.55,
+		x + r * 0.25,
+		tip_y + r * 0.65,
+		fill=petal_shadow,
+		outline="",
+	)
+	canvas.create_oval(
+		x - r * 0.25,
+		tip_y - r * 0.25,
+		x + r * 0.65,
+		tip_y + r * 0.45,
+		fill=petal_shadow,
+		outline="",
+	)
+	inner = 14 * scale
+	canvas.create_oval(
+		x - inner,
+		tip_y - inner,
+		x + inner,
+		tip_y + inner,
+		fill=petal_color,
+		outline=outline,
+		width=stroke,
+	)
+
+
+def draw_bouquet(canvas: tk.Canvas) -> None:
+	# Deterministic layout so the bouquet looks consistent.
+	random.seed(7)
+	base_y = HEIGHT - 50
+
+	# Tulips resembling the screenshot.
+	draw_tulip(canvas, 160, base_y, scale=1.05)
+	draw_tulip(canvas, 250, base_y, scale=0.95, petal_main="#ffe066", petal_shade="#f59f00")
+	draw_tulip(canvas, 340, base_y, scale=1.0)
+
+	# Mixed bouquet cluster on the right.
+	for _ in range(3):
+		x = random.randint(470, 730)
+		scale = random.uniform(0.75, 1.05)
+		draw_daisy(canvas, x, base_y, scale=scale)
+
+	for _ in range(2):
+		x = random.randint(500, 760)
+		scale = random.uniform(0.8, 1.1)
+		draw_rose(canvas, x, base_y, scale=scale)
+
+	# A couple extra tulips for a fuller bouquet.
+	for _ in range(2):
+		x = random.randint(430, 760)
+		scale = random.uniform(0.7, 0.95)
+		draw_tulip(canvas, x, base_y, scale=scale, petal_main="#ffd43b", petal_shade="#e67700")
 
 
 def main() -> None:
 	root = tk.Tk()
-	root.title("Flower Sprouts")
+	root.title("Flower Bouquet")
 
-	canvas = tk.Canvas(root, width=WIDTH, height=HEIGHT, bg="#e7f5ff")
+	canvas = tk.Canvas(root, width=WIDTH, height=HEIGHT, bg="black", highlightthickness=0)
 	canvas.pack(fill=tk.BOTH, expand=True)
 
-	ground_y = draw_ground(canvas)
-	flowers: list[Flower] = []
-
-	def maybe_spawn() -> None:
-		if len(flowers) >= MAX_FLOWERS:
-			return
-		if random.random() < 0.35:
-			flowers.append(Flower(canvas, ground_y))
-
-	def tick() -> None:
-		maybe_spawn()
-		for flower in flowers:
-			flower.step()
-		root.after(TICK_MS, tick)
-
-	tick()
+	draw_background(canvas)
+	draw_bouquet(canvas)
 	root.mainloop()
 
 
